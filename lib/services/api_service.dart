@@ -1,64 +1,74 @@
 import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+
 import '../models/category.dart';
 import '../models/meal.dart';
 import '../models/meal_detail.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://www.themealdb.com/api/json/v1/1';
+  static const baseUrl = 'https://www.themealdb.com/api/json/v1/1';
+  final http.Client _client;
+  DateTime? _retryAfter;
 
-  Future<List<Category>> getCategories() async {
-    final response = await http.get(Uri.parse('$baseUrl/categories.php'));
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      final List categories = data['categories'];
-      return categories.map((item) => Category.fromJson(item)).toList();
+  ApiService({http.Client? client}) : _client = client ?? http.Client();
+
+  // Use a small TheMealDB sample when the service is unreachable.
+  late final Future<Map<String, dynamic>> _samples = rootBundle
+      .loadString('assets/samples.json')
+      .then((value) => jsonDecode(value) as Map<String, dynamic>);
+
+  Future<List<dynamic>> _get(String path, [Map<String, String>? params]) async {
+    if (!(_retryAfter?.isAfter(DateTime.now()) ?? false)) {
+      try {
+        final uri = Uri.parse('$baseUrl/$path.php').replace(queryParameters: params);
+        final response = await _client.get(uri).timeout(const Duration(seconds: 8));
+        if (response.statusCode != 200) {
+          throw http.ClientException('HTTP ${response.statusCode}', uri);
+        }
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        return data['meals'] ?? data['categories'] ?? [];
+      } on Exception {
+        _retryAfter = DateTime.now().add(const Duration(seconds: 30));
+      }
     }
-    throw Exception('Failed to load categories');
+    final data = await _samples;
+    final List meals = data['meals'];
+    switch (path) {
+      case 'categories':
+        return data['categories'];
+      case 'filter':
+        return meals.where((m) => m['strCategory'] == params!['c']).toList();
+      case 'search':
+        final query = params!['s']!.toLowerCase();
+        return meals.where((m) => m['strMeal'].toLowerCase().contains(query)).toList();
+      case 'lookup':
+        return meals.where((m) => m['idMeal'] == params!['i']).toList();
+      case 'random':
+        return [meals[Random().nextInt(meals.length)]];
+      default:
+        throw ArgumentError(path);
+    }
   }
 
-  Future<List<Meal>> getMealsByCategory(String category) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/filter.php?c=${Uri.encodeComponent(category)}'),
-    );
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      final List meals = data['meals'] ?? [];
-      return meals.map((item) => Meal.fromJson(item)).toList();
-    }
-    throw Exception('Failed to load meals');
-  }
+  Future<List<Category>> getCategories() async =>
+      (await _get('categories')).map((item) => Category.fromJson(item)).toList();
+
+  Future<List<Meal>> getMealsByCategory(String category) async =>
+      (await _get('filter', {'c': category})).map((item) => Meal.fromJson(item)).toList();
 
   Future<List<Meal>> searchMeals(String query, String category) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/search.php?s=${Uri.encodeComponent(query)}'),
-    );
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      final List meals = data['meals'] ?? [];
-      return meals
-          .where((item) => item['strCategory'] == category)
-          .map((item) => Meal.fromJson(item))
-          .toList();
-    }
-    throw Exception('Failed to search meals');
+    final meals = await _get('search', {'s': query});
+    return meals
+        .where((item) => item['strCategory'] == category)
+        .map((item) => Meal.fromJson(item))
+        .toList();
   }
 
-  Future<MealDetail> getMealDetail(String id) async {
-    final response = await http.get(Uri.parse('$baseUrl/lookup.php?i=$id'));
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      return MealDetail.fromJson(data['meals'][0]);
-    }
-    throw Exception('Failed to load meal');
-  }
+  Future<MealDetail> getMealDetail(String id) async =>
+      MealDetail.fromJson((await _get('lookup', {'i': id})).first);
 
-  Future<MealDetail> getRandomMeal() async {
-    final response = await http.get(Uri.parse('$baseUrl/random.php'));
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      return MealDetail.fromJson(data['meals'][0]);
-    }
-    throw Exception('Failed to load random meal');
-  }
+  Future<MealDetail> getRandomMeal() async => MealDetail.fromJson((await _get('random')).first);
 }
