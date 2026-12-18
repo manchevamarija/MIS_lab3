@@ -35,13 +35,4 @@ class MealDetail extends Meal {
       youtube: data['strYoutube'] ?? '',
     );
   }
-
-  @override
-  Map<String, dynamic> toJson() => {
-    ...super.toJson(),
-    'strCategory': category,
-    'strInstructions': instructions,
-    'strYoutube': youtube,
-    for (var i = 0; i < ingredients.length; i++) 'strIngredient${i + 1}': ingredients[i],
-  };
 }
