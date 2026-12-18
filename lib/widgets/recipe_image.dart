@@ -15,8 +15,8 @@ class RecipeImage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Image(
-    image: url.startsWith('assets/') ? AssetImage(url) : NetworkImage(url),
+  Widget build(BuildContext context) => Image.network(
+    url,
     width: width,
     height: height,
     fit: fit,
