@@ -17,11 +17,6 @@ class NotificationService extends ChangeNotifier {
   static const _dailyId = 1;
   static const _title = 'Рецепт на денот';
   static const _body = 'Те чека нов рецепт за денес.';
-  static const _channel = AndroidNotificationChannel(
-    'daily_recipe',
-    'Рецепт на денот',
-    importance: Importance.high,
-  );
   static const _details = NotificationDetails(
     android: AndroidNotificationDetails(
       'daily_recipe',
@@ -33,7 +28,7 @@ class NotificationService extends ChangeNotifier {
   );
 
   final _local = FlutterLocalNotificationsPlugin();
-  final _subscriptions = <StreamSubscription>[];
+
   FirebaseMessaging? _messaging;
   bool enabled = false;
   bool ready = false;
@@ -61,8 +56,12 @@ class NotificationService extends ChangeNotifier {
     if (launch?.didNotificationLaunchApp ?? false) openRecipe();
 
     if (defaultTargetPlatform == TargetPlatform.android) {
-      await _android?.createNotificationChannel(_channel);
-      await _configureFirebase(openRecipe);
+      try {
+        await Firebase.initializeApp();
+        _messaging = FirebaseMessaging.instance;
+      } catch (error) {
+        debugPrint('Firebase: $error');
+      }
     }
     final pending = await _local.pendingNotificationRequests();
     enabled = pending.any((request) => request.id == _dailyId);
@@ -76,31 +75,6 @@ class NotificationService extends ChangeNotifier {
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-
-  Future<void> _configureFirebase(VoidCallback openRecipe) async {
-    try {
-      await Firebase.initializeApp();
-      _messaging = FirebaseMessaging.instance;
-      _subscriptions.add(
-        _messaging!.onRegistered.listen((_) {
-          if (kDebugMode) debugPrint('Firebase Messaging registered');
-        }),
-      );
-      _subscriptions.add(
-        FirebaseMessaging.onMessage.listen((message) {
-          if (enabled) {
-            unawaited(
-              showNow(title: message.notification?.title, body: message.notification?.body),
-            );
-          }
-        }),
-      );
-      _subscriptions.add(FirebaseMessaging.onMessageOpenedApp.listen((_) => openRecipe()));
-      if (await _messaging!.getInitialMessage() != null) openRecipe();
-    } catch (error) {
-      debugPrint('Firebase Messaging is unavailable: $error');
-    }
-  }
 
   Future<void> _register() async {
     try {
@@ -140,33 +114,25 @@ class NotificationService extends ChangeNotifier {
     );
   }
 
-  Future<bool> setEnabled(bool value) async {
-    if (value) {
-      if (!await _requestPermission()) return false;
-      await _schedule();
-      unawaited(_register());
-    } else {
-      await _local.cancel(id: _dailyId);
-      await _local.cancel(id: 2);
-    }
-    enabled = value;
+  Future<String> toggle() async {
+    ready = false;
     notifyListeners();
-    return true;
-  }
-
-  Future<void> showNow({String? title, String? body}) => _local.show(
-    id: 2,
-    title: title ?? _title,
-    body: body ?? _body,
-    notificationDetails: _details,
-    payload: 'daily_recipe',
-  );
-
-  @override
-  void dispose() {
-    for (final subscription in _subscriptions) {
-      subscription.cancel();
+    try {
+      if (enabled) {
+        await _local.cancel(id: _dailyId);
+        enabled = false;
+        return 'Потсетникот е исклучен.';
+      }
+      if (!await _requestPermission()) return 'Известувањата не се дозволени.';
+      await _schedule();
+      enabled = true;
+      unawaited(_register());
+      return 'Дневен потсетник во 12:00';
+    } catch (_) {
+      return 'Потсетникот не е достапен.';
+    } finally {
+      ready = true;
+      notifyListeners();
     }
-    super.dispose();
   }
 }
