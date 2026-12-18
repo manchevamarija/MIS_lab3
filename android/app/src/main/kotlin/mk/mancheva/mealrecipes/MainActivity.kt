@@ -1,4 +1,4 @@
-package com.example.meal_recipes
+package mk.mancheva.mealrecipes
 
 import io.flutter.embedding.android.FlutterActivity
 
