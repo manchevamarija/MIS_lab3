@@ -3,26 +3,24 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/category.dart';
-import '../models/meal.dart';
+import '../models/meal_detail.dart';
 import '../services/api_service.dart';
-import '../services/daily_recipe_service.dart';
 import '../services/favorites_service.dart';
 import '../services/notification_service.dart';
 import '../widgets/category_card.dart';
 import '../widgets/meal_card.dart';
 import '../widgets/load_error.dart';
-import '../widgets/reminder_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiService api;
-  final DailyRecipeService daily;
+
   final FavoritesService favorites;
   final NotificationService notifications;
 
   const HomeScreen({
     super.key,
     required this.api,
-    required this.daily,
+
     required this.favorites,
     required this.notifications,
   });
@@ -32,7 +30,31 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late final Future<List<Category>> _categories = widget.api.getCategories();
+  late Future<List<Category>> _categories = widget.api.getCategories();
+  Future<MealDetail>? _daily;
+  Timer? _midnight;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshAtMidnight();
+  }
+
+  void _refreshAtMidnight() {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(tomorrow.difference(now), () {
+      setState(() => _daily = null);
+      _refreshAtMidnight();
+    });
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    super.dispose();
+  }
+
   String _query = '';
 
   @override
@@ -59,12 +81,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   notifications.enabled ? Icons.notifications_active : Icons.notifications_none,
                 ),
                 tooltip: 'Дневен потсетник',
-                onPressed: () => showModalBottomSheet<void>(
-                  context: context,
-                  showDragHandle: true,
-                  isScrollControlled: true,
-                  builder: (_) => ReminderSheet(notifications),
-                ),
+                onPressed: !notifications.ready
+                    ? null
+                    : () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final message = await notifications.toggle();
+                        if (mounted) messenger.showSnackBar(SnackBar(content: Text(message)));
+                      },
               ),
             ),
           IconButton(
@@ -94,7 +117,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: FutureBuilder(
               future: _categories,
               builder: (context, result) {
-                if (result.hasError) return const Center(child: Text('Неуспешно вчитување.'));
+                if (result.hasError) {
+                  return LoadError(() => setState(() => _categories = widget.api.getCategories()));
+                }
                 if (!result.hasData) return const Center(child: CircularProgressIndicator());
                 final categories = result.requireData
                     .where((c) => c.name.toLowerCase().contains(_query))
@@ -104,7 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   itemCount: categories.length + (_query.isEmpty ? 1 : 0),
                   itemBuilder: (context, index) {
                     if (index < categories.length) return CategoryCard(category: categories[index]);
-                    return _DailyCard(daily: widget.daily, favorites: widget.favorites);
+                    return _dailyCard();
                   },
                 );
               },
@@ -114,55 +139,15 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-}
 
-class _DailyCard extends StatefulWidget {
-  final DailyRecipeService daily;
-  final FavoritesService favorites;
-  const _DailyCard({required this.daily, required this.favorites});
-
-  @override
-  State<_DailyCard> createState() => _DailyCardState();
-}
-
-class _DailyCardState extends State<_DailyCard> {
-  late final AppLifecycleListener _lifecycle;
-  Timer? _timer;
-  late Future<Meal> _meal;
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _refresh);
-    _load();
-  }
-
-  void _load() {
-    _meal = widget.daily.today();
-    _timer?.cancel();
-    final now = DateTime.now();
-    final tomorrow = DateTime(now.year, now.month, now.day + 1);
-    _timer = Timer(tomorrow.difference(now), _refresh);
-  }
-
-  void _refresh() => setState(_load);
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
+  Widget _dailyCard() => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
     child: SizedBox(
       height: 212,
       child: FutureBuilder(
-        future: _meal,
+        future: _daily ??= widget.api.getDailyMeal(),
         builder: (context, snapshot) {
-          if (snapshot.hasError) return LoadError(_refresh);
+          if (snapshot.hasError) return LoadError(() => setState(() => _daily = null));
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
