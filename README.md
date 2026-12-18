@@ -18,6 +18,6 @@ Flutter апликација за лаб 3 – МИС.
 </p>
 <p>
   <img src="screenshots/favorites.png" width="220">
-  <img src="screenshots/reminder.png" width="220">
+  <img src="screenshots/daily.png" width="220">
   <img src="screenshots/notification.png" width="220">
 </p>
