@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firebase configuration for the local build
+google-services.json
+GoogleService-Info.plist
+firebase-debug.log
+*.jks
+key.properties
