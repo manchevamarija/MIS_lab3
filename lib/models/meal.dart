@@ -3,14 +3,12 @@ class Meal {
   final String name;
   final String image;
 
-  Meal({
-    required this.id,
-    required this.name,
-    required this.image,
-  });
+  const Meal({required this.id, required this.name, required this.image});
 
   Meal.fromJson(Map<String, dynamic> data)
-      : id = data['idMeal'],
-        name = data['strMeal'],
-        image = data['strMealThumb'];
+    : id = data['idMeal'],
+      name = data['strMeal'],
+      image = data['strMealThumb'];
+
+  Map<String, dynamic> toJson() => {'idMeal': id, 'strMeal': name, 'strMealThumb': image};
 }

@@ -1,16 +1,15 @@
-class MealDetail {
-  final String id;
-  final String name;
-  final String image;
+import 'meal.dart';
+
+class MealDetail extends Meal {
   final String category;
   final String instructions;
   final List<String> ingredients;
   final String youtube;
 
-  MealDetail({
-    required this.id,
-    required this.name,
-    required this.image,
+  const MealDetail({
+    required super.id,
+    required super.name,
+    required super.image,
     required this.category,
     required this.instructions,
     required this.ingredients,
@@ -18,7 +17,7 @@ class MealDetail {
   });
 
   factory MealDetail.fromJson(Map<String, dynamic> data) {
-    final List<String> ingredients = [];
+    final ingredients = <String>[];
     for (var i = 1; i <= 20; i++) {
       final ingredient = (data['strIngredient$i'] ?? '').toString().trim();
       final measure = (data['strMeasure$i'] ?? '').toString().trim();
@@ -26,7 +25,6 @@ class MealDetail {
         ingredients.add(measure.isEmpty ? ingredient : '$ingredient - $measure');
       }
     }
-
     return MealDetail(
       id: data['idMeal'],
       name: data['strMeal'],
@@ -37,4 +35,13 @@ class MealDetail {
       youtube: data['strYoutube'] ?? '',
     );
   }
+
+  @override
+  Map<String, dynamic> toJson() => {
+    ...super.toJson(),
+    'strCategory': category,
+    'strInstructions': instructions,
+    'strYoutube': youtube,
+    for (var i = 0; i < ingredients.length; i++) 'strIngredient${i + 1}': ingredients[i],
+  };
 }
