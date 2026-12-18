@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
+
 import '../models/meal.dart';
+import '../services/favorites_service.dart';
+import 'favorite_button.dart';
+import 'recipe_image.dart';
 
 class MealCard extends StatelessWidget {
   final Meal meal;
 
-  const MealCard({super.key, required this.meal});
+  final FavoritesService favorites;
+  final bool daily;
+  const MealCard({super.key, required this.meal, required this.favorites, this.daily = false});
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        Navigator.pushNamed(context, '/details', arguments: meal.id);
+        Navigator.pushNamed(context, daily ? '/daily' : '/details', arguments: meal.id);
       },
       child: Card(
         color: Colors.white,
@@ -20,10 +26,16 @@ class MealCard extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.all(8),
-                child: Image.network(
-                  meal.image,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    RecipeImage(meal.image),
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: FavoriteButton(favorites: favorites, meal: meal),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -34,10 +46,7 @@ class MealCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1B2A41),
-                ),
+                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B2A41)),
               ),
             ),
           ],
