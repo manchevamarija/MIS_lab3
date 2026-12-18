@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../models/category.dart';
+import 'recipe_image.dart';
 
 class CategoryCard extends StatelessWidget {
   final Category category;
@@ -20,8 +22,7 @@ class CategoryCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Image.network(category.image,
-                  width: 90, height: 90, fit: BoxFit.contain),
+              RecipeImage(category.image, width: 90, height: 90, fit: BoxFit.contain),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
