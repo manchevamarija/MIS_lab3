@@ -1,50 +1,37 @@
 import 'package:flutter/material.dart';
+
 import '../models/meal.dart';
 import '../services/api_service.dart';
-import '../widgets/meal_card.dart';
+import '../services/favorites_service.dart';
+import '../widgets/meal_grid.dart';
+import '../widgets/load_error.dart';
 
 class MealsScreen extends StatefulWidget {
-  const MealsScreen({super.key});
+  final ApiService api;
+  final FavoritesService favorites;
+  final String category;
+
+  const MealsScreen({
+    super.key,
+    required this.api,
+    required this.favorites,
+    required this.category,
+  });
 
   @override
   State<MealsScreen> createState() => _MealsScreenState();
 }
 
 class _MealsScreenState extends State<MealsScreen> {
-  final ApiService _apiService = ApiService();
-  List<Meal> _meals = [];
-  bool _isLoading = true;
-  String _category = '';
+  late Future<List<Meal>> _meals = widget.api.getMealsByCategory(widget.category);
+  String _query = '';
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_category.isEmpty) {
-      _category = ModalRoute.of(context)!.settings.arguments as String;
-      _loadMeals();
-    }
-  }
-
-  void _loadMeals() async {
-    final meals = await _apiService.getMealsByCategory(_category);
+  void _searchMeals(String query) {
     setState(() {
-      _meals = meals;
-      _isLoading = false;
-    });
-  }
-
-  void _searchMeals(String query) async {
-    if (query.trim().isEmpty) {
-      _loadMeals();
-      return;
-    }
-    setState(() {
-      _isLoading = true;
-    });
-    final meals = await _apiService.searchMeals(query.trim(), _category);
-    setState(() {
-      _meals = meals;
-      _isLoading = false;
+      _query = query.trim();
+      _meals = _query.isEmpty
+          ? widget.api.getMealsByCategory(widget.category)
+          : widget.api.searchMeals(_query, widget.category);
     });
   }
 
@@ -53,10 +40,17 @@ class _MealsScreenState extends State<MealsScreen> {
     return Scaffold(
       backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
-        title: Text(_category),
+        title: Text(widget.category),
         centerTitle: true,
         backgroundColor: const Color(0xFF1B2A41),
         foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.favorite_border),
+            tooltip: 'Омилени рецепти',
+            onPressed: () => Navigator.pushNamed(context, '/favorites'),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -69,29 +63,21 @@ class _MealsScreenState extends State<MealsScreen> {
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
                 fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
           ),
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _meals.isEmpty
-                ? const Center(child: Text('Нема пронајдени јадења'))
-                : GridView.builder(
-              padding: const EdgeInsets.all(12),
-              gridDelegate:
-              const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 0.8,
-              ),
-              itemCount: _meals.length,
-              itemBuilder: (context, index) {
-                return MealCard(meal: _meals[index]);
+            child: FutureBuilder(
+              future: _meals,
+              builder: (context, result) {
+                if (result.hasError) return LoadError(() => _searchMeals(_query));
+                if (result.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final meals = result.requireData;
+                if (meals.isEmpty) return const Center(child: Text('Нема пронајдени јадења'));
+                return MealGrid(meals: meals, favorites: widget.favorites);
               },
             ),
           ),
